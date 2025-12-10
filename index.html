@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Restaurant Order Board (Firebase)</title>
+    
+    <style>
+        /* --- General Styling --- */
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #e9ebee;
+        }
+
+        header {
+            background-color: #333;
+            color: white;
+            padding: 15px 30px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+        }
+
+        header h1 {
+            margin: 0;
+            font-size: 1.8em;
+        }
+
+        #addOrderButton {
+            padding: 10px 20px;
+            background-color: #007bff;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1em;
+            transition: background-color 0.2s;
+        }
+
+        #addOrderButton:hover {
+            background-color: #0056b3;
+        }
+
+        /* --- Board Layout --- */
+        .board-container {
+            display: flex;
+            justify-content: space-around;
+            padding: 20px;
+            gap: 20px;
+            flex-wrap: wrap;
+        }
+
+        .column {
+            flex: 1;
+            min-width: 250px;
+            max-width: 350px;
+            background-color: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+            border-top: 5px solid; /* For status color coding */
+        }
+
+        .column h2 {
+            margin-top: 0;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #ddd;
+            color: #333;
+            text-align: center;
+            font-size: 1.3em;
+        }
+
+        /* Column Color Coding */
+        #column-new { border-top-color: #007bff; }
+        #column-preparing { border-top-color: #ffc107; }
+        #column-ready { border-top-color: #28a745; }
+        #column-collected { border-top-color: #6c757d; }
+
+        /* --- Order Card Styling --- */
+        .order-card {
+            background-color: white;
+            border: 1px solid #eee;
+            padding: 15px;
+            margin-bottom: 15px;
+            border-radius: 6px;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.05);
+            transition: transform 0.1s;
+        }
+        
+        .order-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        .order-card.dragging {
+            opacity: 0.5;
+            border: 2px dashed #333;
+        }
+
+        .order-card h3 {
+            margin: 0 0 5px 0;
+            color: #343a40;
+            font-size: 1.2em;
+        }
+
+        .order-card p {
+            margin: 4px 0;
+            font-size: 0.9em;
+            color: #555;
+        }
+
+        .order-card strong {
+            font-weight: 600;
+        }
+
+        .order-card .timestamp {
+            font-size: 0.75em;
+            color: #999;
+            display: block;
+            margin-top: 10px;
+        }
+
+        .order-card .notes {
+            font-style: italic;
+            color: #dc3545;
+            border-top: 1px solid #f8d7da;
+            background-color: #fff;
+            padding-top: 5px;
+            margin-top: 8px;
+            padding-left: 5px;
+            border-radius: 3px;
+        }
+
+        /* --- Controls & Modal --- */
+        .order-controls {
+            display: flex;
+            justify-content: space-between;
+            gap: 5px;
+            margin-top: 10px;
+        }
+
+        .order-controls button {
+            flex: 1;
+            padding: 8px 5px;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            color: white;
+            font-size: 0.75em;
+            transition: background-color 0.2s;
+        }
+
+        .btn-move-next { background-color: #17a2b8; }
+        .btn-move-prev { background-color: #6c757d; }
+
+        .btn-move-next:hover { background-color: #138496; }
+        .btn-move-prev:hover { background-color: #5a6268; }
+
+
+        /* Modal Styles */
+        .modal {
+            display: none; 
+            position: fixed; 
+            z-index: 10; 
+            left: 0;
+            top: 0;
+            width: 100%; 
+            height: 100%; 
+            overflow: auto; 
+            background-color: rgba(0,0,0,0.5); 
+            padding-top: 50px;
+        }
+
+        .modal-content {
+            background-color: #fefefe;
+            margin: 5% auto; 
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 5px 15px rgba(0,0,0,0.3);
+            width: 90%; 
+            max-width: 450px;
+        }
+
+        .close-button {
+            color: #aaa;
+            float: right;
+            font-size: 28px;
+            font-weight: bold;
+        }
+
+        .close-button:hover {
+            color: #000;
+        }
+
+        #newOrderForm label {
+            display: block;
+            margin-top: 10px;
+            margin-bottom: 5px;
+            font-weight: bold;
+            color: #333;
+        }
+
+        #newOrderForm input[type="text"],
+        #newOrderForm textarea {
+            width: 100%;
+            padding: 10px;
+            margin-bottom: 10px;
+            border: 1px solid #ccc;
+            border-radius: 4px;
+            box-sizing: border-box;
+            resize: vertical;
+        }
+
+        #newOrderForm button {
+            width: 100%;
+            padding: 12px;
+            background-color: #28a745;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 1em;
+            margin-top: 15px;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>🍽️ Live Kitchen Order Board</h1>
+        <button id="addOrderButton">➕ Add New Order</button>
+    </header>
+
+    <div class="board-container">
+        <div class="column" id="column-new">
+            <h2>New (0)</h2>
+            <div class="order-list" data-status="New"></div>
+        </div>
+
+        <div class="column" id="column-preparing">
+            <h2>Preparing (0)</h2>
+            <div class="order-list" data-status="Preparing"></div>
+        </div>
+
+        <div class="column" id="column-ready">
+            <h2>Ready (0)</h2>
+            <div class="order-list" data-status="Ready"></div>
+        </div>
+
+        <div class="column" id="column-collected">
+            <h2>Collected (0)</h2>
+            <div class="order-list" data-status="Collected"></div>
+        </div>
+    </div>
+
+    <div id="orderModal" class="modal">
+        <div class="modal-content">
+            <span class="close-button">&times;</span>
+            <h2>Add New Order</h2>
+            <form id="newOrderForm">
+                <label for="customerName">Customer Name / Table:</label>
+                <input type="text" id="customerName" required>
+
+                <label for="itemSummary">Item Summary:</label>
+                <textarea id="itemSummary" required placeholder="e.g., 2 Beef Burgers, 1 Veggie Pasta, 3 Diet Coke"></textarea>
+
+                <label for="notes">Special Notes (Optional):</label>
+                <textarea id="notes" placeholder="e.g., No onion, Well-done, Extra dipping sauce"></textarea>
+
+                <button type="submit">Submit Order to Board</button>
+            </form>
+        </div>
+    </div>
+
+    <script type="module">
+        // ------------------------------------------------------------------
+        // FIREBASE CONFIGURATION (Phase 2 Integration)
+        // ------------------------------------------------------------------
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/9.6.0/firebase-app.js";
+        import { 
+            getFirestore, 
+            collection, 
+            onSnapshot, 
+            addDoc, 
+            updateDoc, 
+            doc 
+        } from "https://www.gstatic.com/firebasejs/9.6.0/firebase-firestore.js";
+
+        // Your web app's Firebase configuration
+        const firebaseConfig = {
+            apiKey: "AIzaSyC0vO5CrE-DscMtQF5fSpcLg21Rt24qkSA",
+            authDomain: "live-order-board-30730.firebaseapp.com",
+            projectId: "live-order-board-30730",
+            storageBucket: "live-order-board-30730.firebasestorage.app",
+            messagingSenderId: "745769792176",
+            appId: "1:745769792176:web:9ecfab02594a407f7ac175"
+        };
+
+        // Initialize Firebase and Firestore
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const ordersCollection = collection(db, "orders"); // Assuming your collection is named 'orders'
+
+        // ------------------------------------------------------------------
+        // APPLICATION LOGIC (Updated for Firestore Real-Time Management)
+        // ------------------------------------------------------------------
+        
+        const ORDER_STATUSES = ['New', 'Preparing', 'Ready', 'Collected'];
+        let orders = []; // Local mirror of Firestore data
+
+        // --- DOM Elements ---
+        const addOrderButton = document.getElementById('addOrderButton');
+        const orderModal = document.getElementById('orderModal');
+        const closeButton = document.querySelector('.close-button');
+        const newOrderForm = document.getElementById('newOrderForm');
+        const boardContainer = document.querySelector('.board-container');
+
+        // --- Utility Functions ---
+
+        /** Formats the timestamp for display. */
+        function formatTimestamp(isoString) {
+            // Note: Firestore timestamps need special handling if not stored as strings. 
+            // We assume it's either a string or a Firebase Timestamp object with a toDate() method.
+            let date;
+            try {
+                date = isoString.toDate(); // For Firebase Timestamp objects
+            } catch (e) {
+                date = new Date(isoString); // For ISO strings
+            }
+            return date.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true, second: '2-digit' });
+        }
+
+        /** Updates the count in the column headers. */
+        function updateColumnCounts() {
+            ORDER_STATUSES.forEach(status => {
+                const count = orders.filter(order => order.status === status).length;
+                const column = document.getElementById(`column-${status.toLowerCase()}`);
+                if (column) {
+                     column.querySelector('h2').textContent = `${status} (${count})`;
+                }
+            });
+        }
+
+        // --- Order Rendering ---
+
+        /** Creates the HTML element for a single order card. */
+        function createOrderCard(order) {
+            const card = document.createElement('div');
+            card.className = 'order-card';
+            card.setAttribute('data-id', order.id);
+            card.setAttribute('data-status', order.status);
+            card.setAttribute('draggable', true); 
+
+            const currentStatusIndex = ORDER_STATUSES.indexOf(order.status);
+            const nextStatus = ORDER_STATUSES[currentStatusIndex + 1];
+            const prevStatus = ORDER_STATUSES[currentStatusIndex - 1];
+
+            let controlsHTML = '<div class="order-controls">';
+
+            // 'Move Back' button (if not in 'New')
+            if (prevStatus) {
+                controlsHTML += `<button class="btn-move-prev" data-target-status="${prevStatus}">
+                                    ← ${prevStatus}
+                                 </button>`;
+            }
+
+            // 'Move Next' button (if not in 'Collected')
+            if (nextStatus) {
+                controlsHTML += `<button class="btn-move-next" data-target-status="${nextStatus}">
+                                    ${nextStatus} →
+                                 </button>`;
+            }
+            
+            controlsHTML += '</div>';
+            
+            card.innerHTML = `
+                <h3>${order.customerName}</h3>
+                <p><strong>Items:</strong> ${order.itemSummary}</p>
+                ${order.notes ? `<p class="notes">Note: ${order.notes}</p>` : ''}
+                <span class="timestamp">Order Time: ${formatTimestamp(order.timestamp)}</span>
+                ${currentStatusIndex < ORDER_STATUSES.length ? controlsHTML : ''}
+            `;
+
+            return card;
+        }
+
+        /** Renders all orders into their respective columns based on the local 'orders' array. */
+        function renderOrders() {
+            // Clear existing orders in all lists
+            document.querySelectorAll('.order-list').forEach(list => list.innerHTML = '');
+
+            // Populate columns with current orders
+            orders.forEach(order => {
+                const card = createOrderCard(order);
+                const list = document.querySelector(`.order-list[data-status="${order.status}"]`);
+                if (list) {
+                    list.appendChild(card);
+                }
+            });
+
+            updateColumnCounts();
+        }
+
+        // --- Firestore Management Functions ---
+
+        /** Updates the status of an order in Firestore. */
+        async function moveOrder(orderId, newStatus) {
+            const docRef = doc(db, "orders", orderId);
+            try {
+                await updateDoc(docRef, {
+                    status: newStatus,
+                    // Optionally update a "lastMoved" timestamp here
+                });
+                console.log("Order status updated successfully in Firestore.");
+            } catch (e) {
+                console.error("Error updating order status: ", e);
+            }
+        }
+
+
+        // ------------------------------------------------------------------
+        // EVENT HANDLERS
+        // ------------------------------------------------------------------
+
+        // 1. REAL-TIME LISTENER (Main connection for real-time management)
+        onSnapshot(ordersCollection, (snapshot) => {
+            console.log("Firestore update detected. Re-rendering board.");
+            
+            // Map the changes to the local orders array
+            orders = snapshot.docs.map(doc => ({
+                id: doc.id,
+                ...doc.data()
+            }));
+
+            // Re-render the entire board with the new data
+            renderOrders();
+        }, (error) => {
+            console.error("Error listening to Firestore:", error);
+            alert("Could not connect to the live order board. Check console for details.");
+        });
+
+
+        // 2. New Order Submission (Writes to Firestore)
+        newOrderForm.addEventListener('submit', async function(event) {
+            event.preventDefault();
+
+            const newOrder = {
+                customerName: document.getElementById('customerName').value || 'Unknown Customer',
+                itemSummary: document.getElementById('itemSummary').value,
+                notes: document.getElementById('notes').value,
+                timestamp: new Date().toISOString(), // Use ISO string for consistency
+                status: 'New' 
+            };
+            
+            try {
+                // Add the new order to the 'orders' collection in Firestore
+                const docRef = await addDoc(ordersCollection, newOrder);
+                console.log("Document written with ID: ", docRef.id);
+            } catch (e) {
+                console.error("Error adding document: ", e);
+                alert("Failed to submit order. Check console for errors.");
+            }
+
+            // Reset and close modal
+            newOrderForm.reset();
+            orderModal.style.display = 'none';
+        });
+
+        // 3. Button Controls (Move Order - Updates Firestore)
+        boardContainer.addEventListener('click', function(event) {
+            const target = event.target;
+            if (target.classList.contains('btn-move-next') || target.classList.contains('btn-move-prev')) {
+                const targetStatus = target.getAttribute('data-target-status');
+                const card = target.closest('.order-card');
+                const orderId = card.getAttribute('data-id');
+                
+                // Call the Firestore update function
+                moveOrder(orderId, targetStatus);
+            }
+        });
+
+        // 4. Modal Controls
+        addOrderButton.onclick = () => orderModal.style.display = 'block';
+        closeButton.onclick = () => orderModal.style.display = 'none';
+        window.onclick = (event) => {
+            if (event.target == orderModal) {
+                orderModal.style.display = 'none';
+            }
+        };
+
+        // ----------------------------------------------------
+        // Drag and Drop (Kanban Style) Functionality (Updates Firestore)
+        // ----------------------------------------------------
+
+        let draggedId = null;
+
+        document.addEventListener('dragstart', (event) => {
+            const card = event.target.closest('.order-card');
+            if (card) {
+                draggedId = card.getAttribute('data-id');
+                card.classList.add('dragging');
+                event.dataTransfer.setData('text/plain', draggedId);
+            }
+        });
+
+        document.addEventListener('dragend', (event) => {
+            const card = event.target.closest('.order-card');
+            if (card) {
+                card.classList.remove('dragging');
+            }
+            // Reset border style
+            document.querySelectorAll('.order-list').forEach(list => list.style.border = 'none');
+        });
+
+        document.addEventListener('dragover', (event) => {
+            event.preventDefault(); // Allows drop to happen
+            const targetList = event.target.closest('.order-list');
+            if (targetList) {
+                // Simple visual feedback
+                targetList.style.border = '2px dashed #aaa';
+            }
+        });
+        
+        document.addEventListener('dragleave', (event) => {
+             const targetList = event.target.closest('.order-list');
+             if (targetList) {
+                targetList.style.border = 'none';
+             }
+        });
+
+        document.addEventListener('drop', (event) => {
+            event.preventDefault();
+            const dropTargetList = event.target.closest('.order-list');
+            
+            // Reset border style
+            document.querySelectorAll('.order-list').forEach(list => list.style.border = 'none');
+
+            if (dropTargetList && draggedId) {
+                const newStatus = dropTargetList.getAttribute('data-status');
+                
+                // Call the Firestore update function. 
+                // The onSnapshot listener handles the final visual move.
+                moveOrder(draggedId, newStatus); 
+                draggedId = null; 
+            }
+        });
+
+        // The initial data rendering (dummy data) is no longer needed, 
+        // as the onSnapshot listener handles the initial data load from Firestore.
+
+    </script>
+</body>
+</html>
